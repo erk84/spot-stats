@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0f0f12"><title>Statistik</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="manifest" href="site.webmanifest"><meta name="apple-mobile-web-app-title" content="Statistik">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0f0f12}
+body{display:grid;place-items:center;font:16px system-ui,sans-serif;color:#efe7d8}
+form{width:min(300px,calc(100vw - 48px));visibility:hidden}form.show{visibility:visible}
+.logo{display:block;width:64px;margin:0 auto 32px;fill:none;stroke:#efe7d8;stroke-width:2;stroke-linecap:round}
+label{display:block;margin:0 0 9px 22px;color:#a9a39a;font-size:14px}
+.fld{display:flex;align-items:center;background:#1a1a1f;border:1px solid #45433f;border-radius:999px}
+.fld:focus-within{border-color:#efe7d8}.fel .fld{border-color:#e39a6b}
+input{flex:1;min-width:0;background:none;border:0;outline:0;color:inherit;font:inherit;font-size:17px;padding:14px 4px 14px 22px}
+button{flex:none;width:44px;height:44px;margin:3px;border:0;border-radius:50%;background:#efe7d8;color:#0f0f12;cursor:pointer;display:grid;place-items:center}
+button:disabled{opacity:.5}button:focus-visible{outline:2px solid #efe7d8;outline-offset:2px}button svg{width:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#msg{min-height:1.5em;margin:10px 22px;font-size:14px;color:#e39a6b}
+.anv{position:fixed;left:-300px;width:1px;opacity:0}
+</style></head><body>
+<form id="f"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.500v-6M12 19.500v-15M19 19.500v-10"/></svg>
+<input class="anv" type="text" name="username" value="statistik" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+<label for="p">Lösenord</label>
+<div class="fld"><input type="password" id="p" name="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="msg">
+<button id="b" aria-label="Öppna"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+<p id="msg" role="alert"></p></form>
+<script>
+(function () {
+  "use strict";
+  var KEY = "spot-stats-key", f = document.getElementById("f"), p = document.getElementById("p"), b = document.getElementById("b"), msg = document.getElementById("msg"), fil;
+  async function hamta() {
+    if (!fil) { var r = await fetch("app.enc?v=20270102204008"); if (!r.ok) throw new Error("Sidan gick inte att hämta. Försök igen."); fil = await r.arrayBuffer(); }
+    return fil;
+  }
+  async function oppna(pw) {
+    if (!window.crypto || !crypto.subtle) throw new Error("Sidan måste öppnas över https.");
+    var buf; try { buf = await hamta(); } catch (e) { throw new Error("Sidan gick inte att hämta. Försök igen."); }
+    var bas = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.normalize("NFKC")), "PBKDF2", false, ["deriveKey"]);
+    var key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: buf.slice(0, 16), iterations: 1000000, hash: "SHA-256" }, bas, { name: "AES-GCM", length: 256 }, false, ["decrypt"]), klar;
+    try { klar = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(16, 28) }, key, buf.slice(28)); } catch (e) { return null; }
+    return new Response(new Blob([klar]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  }
+  function visa(html) { document.open(); document.write(html); document.close(); }
+  function fraga(text) { f.classList.add("show"); f.classList.toggle("fel", !!text); msg.textContent = text || ""; b.disabled = false; p.focus(); }
+  f.addEventListener("submit", async function (e) {
+    e.preventDefault(); var pw = p.value.trim(); if (!pw) return; b.disabled = true; msg.textContent = "";
+    try { var html = await oppna(pw); if (!html) { p.value = ""; return fraga("Fel lösenord."); } try { localStorage.setItem(KEY, pw); } catch (x) {} visa(html); }
+    catch (x) { fraga(x.message); }
+  });
+  (async function () {
+    var pw = null; try { pw = localStorage.getItem(KEY); } catch (x) {}
+    if (!pw) return fraga();
+    try { var html = await oppna(pw); if (html) return visa(html); localStorage.removeItem(KEY); fraga(); } catch (x) { fraga(x.message); }
+  })();
+})();
+</script></body></html>
